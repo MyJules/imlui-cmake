@@ -26,5 +26,5 @@ if(RPMBUILD)
     set(CPACK_RPM_PACKAGE_REQUIRES cmake)
     set(CPACK_RPM_PACKAGE_AUTOREQ OFF)
     set(CPACK_RPM_COMPRESSION_TYPE xz) # with the older format, what an old rpm reads too
-    set(CPACK_RPM_SPEC_MORE_DEFINE "%define _rpmformat 4")
+    set(CPACK_RPM_SPEC_MORE_DEFINE "%define _rpmformat 4\n%define _buildhost localhost") # not this computer's name
 endif()
