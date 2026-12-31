@@ -155,6 +155,6 @@ int main(int argc, char** argv) {
     imlui::EngineConfig config = line.script ? configWithoutArguments(line, argv)
                                              : imlui::defaultConfig(argc, argv, imlui::embedded::cmake_app::packages());
     imlui::Engine engine{std::move(config)};
-    cmake::Project::install(engine, std::make_shared<cmake::CMakeProgram>(shown));
+    cmake::Project::install(engine, std::make_shared<cmake::CMakeProgram>(shown), text(shown));
     return engine.run();
 }

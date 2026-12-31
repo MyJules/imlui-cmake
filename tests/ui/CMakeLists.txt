@@ -1,0 +1,9 @@
+add_executable(imlui_cmake_ui_tests main.cpp)
+target_sources(imlui_cmake_ui_tests PRIVATE FILE_SET CXX_MODULES FILES made_up.cppm)
+target_link_libraries(imlui_cmake_ui_tests PRIVATE cmake_testing)
+imlui_set_warnings(imlui_cmake_ui_tests)
+imlui_set_hardening(imlui_cmake_ui_tests)
+
+imlui_add_resources(imlui_cmake_ui_tests ${PROJECT_SOURCE_DIR}/src/resources/resources.lua NAME cmake_app)
+imlui_add_resources(imlui_cmake_ui_tests tests/resources.lua NAME cmake_ui_tests)
+imlui_add_ui_tests(imlui_cmake_ui_tests APP imlui_cmake BACKENDS tui)

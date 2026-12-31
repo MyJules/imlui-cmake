@@ -22,11 +22,13 @@ class Project final : public imlui::ScriptObject {
 public:
     static void declare(imlui::TypeBuilder<Project>& type);
 
-    /// Registers the Lua global `cmake`. `host`: the imlui::Engine, or a UI test's imlui::testing::TestHost.
+    /// Registers the Lua global `cmake`. `host`: the imlui::Engine, or a UI test's imlui::testing::TestHost. `root`:
+    /// the project's folder.
     template <class Host>
-    static std::shared_ptr<Project> install(Host& host, std::shared_ptr<Source> source) {
+    static std::shared_ptr<Project> install(Host& host, std::shared_ptr<Source> source, std::string root) {
         auto project = std::make_shared<Project>();
         project->m_source = std::move(source);
+        project->m_root = std::move(root);
         host.registerSingleton("cmake", project);
         return project;
     }
@@ -49,6 +51,7 @@ public:
     [[nodiscard]] const imlui::VectorModel<Line>& lines(Action action) { return outputOf(action).lines; }
     [[nodiscard]] const imlui::VectorModel<Problem>& problems(Action action) { return outputOf(action).problems; }
 
+    [[nodiscard]] std::string root() const { return m_root; }
     [[nodiscard]] bool running() const { return m_running; }
     [[nodiscard]] std::string progress() const { return m_progress; }
     [[nodiscard]] std::string version() const { return std::string{appVersion}; }
@@ -64,6 +67,7 @@ private:
     void setProgress(std::string text);
 
     std::shared_ptr<Source> m_source;
+    std::string m_root;
     std::map<Action, Output> m_outputs;
     std::stop_source m_stop;
     std::string m_progress;
@@ -107,6 +111,8 @@ void Project::declare(imlui::TypeBuilder<Project>& type) {
         .doc("The last output of an action.")
         .method("problems", &Project::problems, {"action"})
         .doc("The errors and warnings in it.")
+        .property("root", &Project::root)
+        .doc("The project's folder.")
         .property("running", &Project::running)
         .property("progress", &Project::progress)
         .doc("How far a build or a test run is: \"12/300\".")

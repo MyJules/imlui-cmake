@@ -14,6 +14,8 @@ foreach(name text presets output files program)
     set_tests_properties(cmake.${name} PROPERTIES TIMEOUT 600)
 endforeach()
 
+add_subdirectory(ui)
+
 add_test(NAME cli COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:imlui_cmake>
          -DFILE=${CMAKE_CURRENT_SOURCE_DIR}/cli_test.cmake "-DMISSING=${CMAKE_CURRENT_BINARY_DIR}/no such folder"
          -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_test.cmake)
