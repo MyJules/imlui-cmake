@@ -1,0 +1,1 @@
+return ApplicationWindow { title = "x" }

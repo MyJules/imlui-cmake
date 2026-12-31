@@ -1,0 +1,153 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "clang-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
+    },
+    {
+      "name": "clang-debug",
+      "inherits": "clang-base",
+      "displayName": "Clang Debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "clang-linux-debug",
+      "inherits": "clang-base",
+      "displayName": "Clang Debug on Linux, with libc++",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS": "-stdlib=libc++",
+        "CMAKE_EXE_LINKER_FLAGS": "-stdlib=libc++"
+      }
+    },
+    {
+      "name": "clang-release",
+      "inherits": "clang-base",
+      "displayName": "Clang Release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "clang-ship",
+      "inherits": "clang-base",
+      "displayName": "Clang Release, shipped: everything embedded, no source paths",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+        "IMLUI_DEV_PATHS": "OFF"
+      }
+    },
+    {
+      "name": "clang-linux-ship",
+      "inherits": "clang-linux-debug",
+      "displayName": "Clang Release on Linux, shipped: everything embedded, the C and C++ libraries included, no source paths",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_STANDARD_LIBRARIES": "-l:libc++.a -l:libc++abi.a",
+        "CMAKE_EXE_LINKER_FLAGS": "-nostdlib++ -static-libgcc",
+        "IMLUI_CMAKE_STATIC": "ON",
+        "IMLUI_DEV_PATHS": "OFF"
+      }
+    },
+    {
+      "name": "clang-pak",
+      "inherits": "clang-base",
+      "displayName": "Clang Release, shipped with .pak archives: nothing embedded, every manifest packed next to the executable",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+        "IMLUI_DEV_PATHS": "OFF",
+        "IMLUI_EMBED_RESOURCES": "OFF",
+        "IMLUI_PACK_RESOURCES": "ON"
+      }
+    },
+    {
+      "name": "clang-small",
+      "inherits": "clang-base",
+      "displayName": "Clang MinSizeRel, shipped and as small as possible: optimized for size, LTO, everything embedded, no source paths",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "MinSizeRel",
+        "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "ON",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+        "IMLUI_DEV_PATHS": "OFF"
+      }
+    },
+    {
+      "name": "clang-asan",
+      "inherits": "clang-base",
+      "displayName": "Clang Debug + AddressSanitizer + UBSan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreadedDLL",
+        "IMLUI_SANITIZERS": "address,undefined"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "clang-debug",
+      "configurePreset": "clang-debug"
+    },
+    {
+      "name": "clang-linux-debug",
+      "configurePreset": "clang-linux-debug"
+    },
+    {
+      "name": "clang-release",
+      "configurePreset": "clang-release"
+    },
+    {
+      "name": "clang-ship",
+      "configurePreset": "clang-ship"
+    },
+    {
+      "name": "clang-linux-ship",
+      "configurePreset": "clang-linux-ship"
+    },
+    {
+      "name": "clang-pak",
+      "configurePreset": "clang-pak"
+    },
+    {
+      "name": "clang-small",
+      "configurePreset": "clang-small"
+    },
+    {
+      "name": "clang-asan",
+      "configurePreset": "clang-asan"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "clang-debug",
+      "configurePreset": "clang-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "clang-linux-debug",
+      "configurePreset": "clang-linux-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "clang-asan",
+      "configurePreset": "clang-asan",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}
