@@ -12,7 +12,8 @@ keys. The command that a key runs always shows above the keys, and `y` copies it
   program, with arguments too.
 - **Test**: all, chosen ones, by name or label, or only those that failed; the result, time and output of each.
 - **Cache**: the variables with their help; change, add and unset them, then configure.
-- **Output**: live, with errors and warnings marked and listed. The last output of each action is kept.
+- **Output**: live, with errors and warnings marked and listed; a compiler's crash is one error, with the file it was
+  at. The last output of each action is kept.
 - **Install and package**, a configure from the start, clean, and stopping what runs.
 - **Careful**: what deletes or installs asks first. The project's own files are never changed.
 

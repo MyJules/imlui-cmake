@@ -67,13 +67,14 @@ function M.stepProblem(by)
     M.openProblem()
 end
 
---- The selected problem as text: "src/a.cpp:12: no x here".
+--- The selected problem as text: "src/a.cpp:12: no x here", and what more there is of a compiler's crash.
 function M.problemText()
     local problem = M.problemsCursor.item()
     if not problem then return "" end
     local place = problem.file
     if problem.row > 0 then place = place .. ":" .. problem.row end
-    return (place ~= "" and place .. ": " or "") .. problem.text
+    return (place ~= "" and place .. ": " or "") .. problem.text ..
+        (problem.details ~= "" and "\n" .. problem.details or "")
 end
 
 return M

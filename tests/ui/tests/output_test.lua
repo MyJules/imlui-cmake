@@ -30,6 +30,29 @@ test("errors and warnings are listed, and n and N go to them", function(t)
     expect(clipboardText()):eq("cmake --build --preset debug")
 end)
 
+test("a compiler's crash is one error, with its file", function(t)
+    steps.start(t, 130, 40)
+    fake:say("build", "[1/2] Building CXX object CMakeFiles/app.dir/a.cpp.o\n" ..
+        "PLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/\n" ..
+        "Stack dump:\n" ..
+        "1.\t/work/a.cpp:44:25: current parser token ';'\n" ..
+        (" #0 0x00007ff7dfc9d9a6 (/usr/bin/clang++.exe+0x16ad9a6)\n"):rep(60) ..
+        "clang++: error: clang frontend command failed due to signal (use -v to see invocation)\n" ..
+        "clang++: note: diagnostic msg: /tmp/a-4d87b8.cpp\n" ..
+        "clang++: note: diagnostic msg: /tmp/a-4d87b8.sh\n" ..
+        "ninja: build stopped: subcommand failed.\n", 1)
+    steps.press(t, "B")
+    steps.says(t, "Build failed after 0.0 s: 1 error")
+    steps.says(t, "E a.cpp:44 The compiler crashed")
+    expect(#output.problems()):eq(1)
+    steps.press(t, "N")
+    steps.says(t, "\u{258C}PLEASE submit a bug report")
+    steps.press(t, "Shift+Y")
+    expect(clipboardText()):eq("/work/a.cpp:44: The compiler crashed\n/work/a.cpp:44:25: current parser token ';'\n" ..
+        "clang++: error: clang frontend command failed due to signal (use -v to see invocation)\n" ..
+        "/tmp/a-4d87b8.cpp\n/tmp/a-4d87b8.sh")
+end)
+
 test("on a small screen Tab shows the problems, and Enter goes to the line", function(t)
     steps.start(t, 70, 20)
     fake:say("build", FAILING, 1)

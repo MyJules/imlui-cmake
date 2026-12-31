@@ -28,20 +28,43 @@ public:
     /// The command itself, as a line before its output.
     [[nodiscard]] Read command(std::string_view text);
     [[nodiscard]] Read take(std::string_view bytes);
-    /// The last line, if it has no end, and the last problem. After each command.
+    /// The last line, if it has no end, and the problems that aren't told yet. After each command.
     [[nodiscard]] Read finish();
 
 private:
+    /// A compiler that crashes says so in many lines, which are one problem.
+    struct Crash {
+        /// How far it is. With only a reason it may still be an ordinary error.
+        enum class Stage { Reason, Banner, Stack, Ended };
+        Stage stage = Stage::Reason;
+        Problem problem;                ///< until it is certain the ordinary error
+        std::string tool;               ///< "compiler", "linker"
+        std::string source;             ///< what was compiled, "" when that isn't known
+        std::string reason;             ///< "Segmentation fault"
+        std::string lastWord;           ///< the line with the compiler's own error
+        std::vector<std::string> doing; ///< "a.cpp:44:25: current parser token ';'", the innermost last
+        std::vector<std::string> files; ///< to reproduce it
+        bool isGcc = false;
+    };
+
     void addLine(Read& to, std::string_view bytes);
-    void markLine(Read& to, Line& line);
+    void markLine(Read& to, Line& line, std::string_view whole);
     bool isInMessage(Read& to, Line& line);
     void endMessage(Read& to);
+    void noteSource(std::string_view whole);
+    bool isInCrash(Read& to, Line& line, std::string_view whole);
+    bool beginsCrash(Read& to, Line& line);
+    void readCrash(Line& line, std::string_view whole);
+    Crash& crashAt(Read& to, Line& line, Crash::Stage stage);
+    void endCrash(Read& to);
 
     std::string m_rest; ///< of a line whose end isn't there yet
     std::int64_t m_lines = 0;
     std::optional<Problem> m_message; ///< of cmake's, whose text comes in the lines after its first one
     bool m_hasText = false, m_inMessage = false;
     Mark m_messageMark = Mark::Error;
+    std::string m_source; ///< of the object that is built, as far as the output says it
+    std::optional<Crash> m_crash;
 };
 
 } // namespace cmake
@@ -194,6 +217,68 @@ std::optional<Heading> cmakeHeading(std::string_view line) {
     return std::nullopt;
 }
 
+std::string_view fileName(std::string_view path) { return path.substr(path.find_last_of("/\\") + 1); }
+
+/// "src/a.cpp" for a line with the object "src/CMakeFiles/app.dir/a.cpp.obj"; "" for none.
+std::string sourceOfObject(std::string_view line) {
+    for (const auto part : std::views::split(line, ' ')) {
+        std::string_view object{part};
+        if (object.ends_with(".obj"))
+            object.remove_suffix(4);
+        else if (object.ends_with(".o"))
+            object.remove_suffix(2);
+        else
+            continue;
+        const std::size_t folder = object.find("CMakeFiles/");
+        if (folder == std::string_view::npos) continue;
+        constexpr std::string_view end = ".dir/";
+        if (const std::size_t at = object.find(end, folder); at != std::string_view::npos)
+            return std::string{object.substr(0, folder)} + std::string{object.substr(at + end.size())};
+    }
+    return {};
+}
+
+/// The file of a command's "-c file"; "" for none.
+std::string_view compiledFile(std::string_view command) {
+    constexpr std::string_view option = " -c ";
+    const std::size_t at = command.rfind(option);
+    if (at == std::string_view::npos) return {};
+    const std::string_view file = trim(command.substr(at + option.size()));
+    return file.starts_with('"') ? file.substr(1, file.find('"', 1) - 1) : file.substr(0, file.find(' '));
+}
+
+/// The file in the arguments of a stack dump: at the end behind "-x c++" as clang calls itself, or behind "-c"; "" for
+/// none.
+std::string dumpedFile(std::string_view arguments) {
+    arguments = trim(arguments);
+    std::string_view file = compiledFile(arguments);
+    const bool quoted = arguments.size() > 1 && arguments.ends_with('"');
+    if (const std::size_t start = arguments.rfind(quoted ? '"' : ' ', arguments.size() - (quoted ? 2 : 1));
+        start != std::string_view::npos) {
+        std::string_view before = trim(arguments.substr(0, start));
+        before = trim(before.substr(0, before.rfind(' ') + 1)); // without the language
+        if (before.ends_with(" -x")) file = arguments.substr(start + 1, arguments.size() - start - (quoted ? 2 : 1));
+    }
+    std::string out;
+    for (std::size_t i = 0; i < file.size(); ++i) {
+        if (file[i] == '\\' && i + 1 < file.size()) ++i;
+        out += file[i];
+    }
+    return out;
+}
+
+/// What is behind `start` in the line, nullopt where that isn't.
+std::optional<std::string_view> behind(std::string_view line, std::string_view start) {
+    const std::size_t at = line.find(start);
+    return at == std::string_view::npos ? std::nullopt : std::optional{line.substr(at + start.size())};
+}
+
+/// What a build tool says around the errors.
+bool isBuildToolError(std::string_view line) {
+    return line.starts_with("FAILED: ") || line == "-- Configuring incomplete, errors occurred!" ||
+           line.starts_with("ninja: build stopped") || (line.starts_with("make") && line.contains("*** "));
+}
+
 } // namespace
 
 std::string progressIn(std::string_view line) {
@@ -233,11 +318,14 @@ Read OutputReader::finish() {
     Read out;
     if (!m_rest.empty()) addLine(out, std::exchange(m_rest, {}));
     endMessage(out);
+    endCrash(out);
+    m_source.clear();
     return out;
 }
 
 void OutputReader::addLine(Read& to, std::string_view bytes) {
-    std::string text = plain(bytes);
+    const std::string whole = plain(bytes);
+    std::string text = whole;
     if (text.size() > longestLine) {
         std::size_t end = longestLine; // not inside a character
         while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
@@ -245,7 +333,7 @@ void OutputReader::addLine(Read& to, std::string_view bytes) {
         text = text.substr(0, end) + "...";
     }
     Line line{.id = ++m_lines, .text = wrap::toUtf8(text), .mark = Mark::Plain};
-    markLine(to, line);
+    markLine(to, line, whole);
     if (std::string progress = progressIn(line.text); !progress.empty()) to.progress = std::move(progress);
     to.lines.push_back(std::move(line));
 }
@@ -272,8 +360,165 @@ bool OutputReader::isInMessage(Read& to, Line& line) {
     return true;
 }
 
-void OutputReader::markLine(Read& to, Line& line) {
+/// The last one is the best: the build tool names the object, then the command and clang's own arguments the file.
+void OutputReader::noteSource(std::string_view whole) {
+    if (whole.starts_with("FAILED: ") || (whole.starts_with('[') && !progressIn(whole).empty()))
+        m_source = wrap::toUtf8(sourceOfObject(whole));
+    if (m_source.empty()) return;
+    // Other programs have a -c too.
+    if (std::string file = wrap::toUtf8(compiledFile(whole)); fileName(file) == fileName(m_source))
+        m_source = std::move(file);
+}
+
+/// The crash that a line of this stage belongs to: the one that is read, or a new one that starts here.
+OutputReader::Crash& OutputReader::crashAt(Read& to, Line& line, Crash::Stage stage) {
+    if (m_crash && m_crash->stage >= stage) endCrash(to);
+    if (!m_crash) {
+        m_crash.emplace();
+        m_crash->problem.line = line.id;
+        m_crash->tool = "compiler";
+        m_crash->source = m_source;
+        line.mark = Mark::Error;
+    }
+    m_crash->stage = stage;
+    return *m_crash;
+}
+
+void OutputReader::endCrash(Read& to) {
+    if (!m_crash) return;
+    Crash crash = *std::exchange(m_crash, std::nullopt);
+    Problem& problem = crash.problem;
+    if (crash.stage != Crash::Stage::Reason) {
+        problem.text = std::format("The {} crashed", crash.tool);
+        if (crash.tool == "compiler") {
+            if (problem.file.empty())
+                problem.file = crash.source;
+            else if (!crash.source.empty() && fileName(problem.file) != fileName(crash.source))
+                problem.text += std::format(" compiling {}", fileName(crash.source));
+        }
+        if (!crash.reason.empty()) problem.text += ": " + crash.reason;
+        std::vector<std::string> details = std::move(crash.doing);
+        if (!crash.lastWord.empty()) details.push_back(std::move(crash.lastWord));
+        details.append_range(crash.files);
+        problem.details = join(details, "\n");
+    }
+    to.problems.push_back(std::move(problem));
+}
+
+/// Whether a crash begins with the line, or gets to its next stage.
+bool OutputReader::beginsCrash(Read& to, Line& line) {
+    using enum Crash::Stage;
+    const std::string_view text = line.text;
+    if (text.starts_with("PLEASE submit a bug report")) {
+        crashAt(to, line, Banner);
+        return true;
+    }
+    if (trim(text) == "Stack dump:") {
+        crashAt(to, line, Stack);
+        return true;
+    }
+    if (const auto reason = behind(text, "error: unable to execute command: ")) {
+        // Between the stack dump and the driver's last error. Without a dump it may be a program that isn't there.
+        if (!m_crash || m_crash->stage == Ended || m_crash->stage == Reason) {
+            Crash& crash = crashAt(to, line, Reason);
+            if (const std::optional<Found> found = compilerProblem(text)) crash.problem.text = found->text;
+        }
+        m_crash->reason = trim(*reason);
+        line.mark = Mark::Error;
+        return true;
+    }
+    if (const auto reason = behind(text, "fatal error: error in backend: ")) {
+        Crash& crash = crashAt(to, line, Reason);
+        crash.problem.text = text.substr(text.find("error in backend"));
+        crash.reason = trim(*reason);
+        return true;
+    }
+    if (const auto said = behind(text, ": error: ")) {
+        const std::size_t tool = said->find(" command failed due to signal");
+        const bool isFrontend = said->starts_with("clang frontend command failed");
+        if (isFrontend || tool != std::string_view::npos) {
+            Crash& crash = crashAt(to, line, Ended);
+            if (!isFrontend) crash.tool = said->substr(0, tool);
+            crash.lastWord = text;
+            line.mark = Mark::Error;
+            return true;
+        }
+    }
+    constexpr std::string_view internal = "internal compiler error: ";
+    if (const std::size_t at = text.find(internal); at == 0 || (at != std::string_view::npos && text[at - 1] == ' ')) {
+        std::string_view who = trim(text.substr(0, at));
+        if (!who.empty() && !who.ends_with(':')) return false;
+        while (who.ends_with(':'))
+            who.remove_suffix(1);
+        const std::optional<Place> place = placeIn(who);
+        line.mark = Mark::Error;
+        if (m_crash && m_crash->isGcc && !place) return true; // the driver's word on the crash above
+        Crash& crash = crashAt(to, line, Ended);
+        crash.isGcc = true;
+        crash.reason = trim(text.substr(at + internal.size()));
+        crash.lastWord = text;
+        if (place) {
+            crash.problem.file = place->file;
+            crash.problem.row = place->row;
+        }
+        return true;
+    }
+    return false;
+}
+
+/// What a line within a crash tells of it: an entry of the stack dump, a file to reproduce it.
+void OutputReader::readCrash(Line& line, std::string_view whole) {
+    const std::string_view text = line.text;
+    if (const auto file = behind(text, "note: diagnostic msg:")) {
+        line.mark = Mark::Note;
+        if (file->find_first_of("/\\") != std::string_view::npos) m_crash->files.emplace_back(trim(*file));
+        return;
+    }
+    if (const auto stored = behind(text, "Preprocessed source stored into ")) {
+        m_crash->files.emplace_back(stored->substr(0, stored->find(" file,")));
+        return;
+    }
+    // "1.\t<place>: current parser token ';'", the innermost last.
+    const std::size_t dot = text.find(".\t");
+    if (m_crash->stage != Crash::Stage::Stack || dot == 0 || dot == std::string_view::npos ||
+        text.find_first_not_of("0123456789") != dot)
+        return;
+    if (const auto arguments = behind(whole, "Program arguments: "); arguments && text.starts_with("0.")) {
+        if (std::string file = dumpedFile(*arguments); !file.empty()) m_crash->source = wrap::toUtf8(file);
+        return;
+    }
+    const std::string_view entry = trim(text.substr(dot + 1));
+    const std::string_view at = entry.substr(0, entry.find(": "));
+    const std::optional<Place> place = placeIn(at.substr(0, at.find(" <Spelling=")));
+    constexpr std::size_t mostEntries = 10;
+    if (m_crash->doing.size() < mostEntries) m_crash->doing.emplace_back(entry);
+    if (!place || !m_crash->problem.file.empty()) return;
+    m_crash->problem.file = place->file;
+    m_crash->problem.row = place->row;
+}
+
+/// Whether the line is one of a crash. One that can't be ends the crash.
+bool OutputReader::isInCrash(Read& to, Line& line, std::string_view whole) {
+    if (beginsCrash(to, line)) return true;
+    if (!m_crash) return false;
+    // Make mixes the lines of several compilers: until this one is done, those of others don't end it. Ninja doesn't.
+    const bool isDumping = m_crash->stage == Crash::Stage::Banner || m_crash->stage == Crash::Stage::Stack;
+    const std::string progress = progressIn(line.text);
+    const std::optional<Found> found = compilerProblem(line.text);
+    const bool isOther = !progress.empty() || cmakeHeading(line.text) || isBuildToolError(line.text) ||
+                         (found && found->mark != Mark::Note);
+    if (isOther) {
+        if (!isDumping || progress.contains('/')) endCrash(to);
+        return false;
+    }
+    readCrash(line, whole);
+    return line.mark != Mark::Plain;
+}
+
+void OutputReader::markLine(Read& to, Line& line, std::string_view whole) {
     if (isInMessage(to, line)) return;
+    noteSource(whole);
+    if (isInCrash(to, line, whole)) return;
     if (const std::optional<Heading> heading = cmakeHeading(line.text)) {
         line.mark = m_messageMark = heading->mark;
         m_message = Problem{.line = line.id,
@@ -309,10 +554,7 @@ void OutputReader::markLine(Read& to, Line& line) {
                                    .row = found->place.row});
         return;
     }
-    // What a build tool says around it.
-    if (line.text.starts_with("FAILED: ") || line.text == "-- Configuring incomplete, errors occurred!" ||
-        line.text.starts_with("ninja: build stopped") || (line.text.starts_with("make") && line.text.contains("*** ")))
-        line.mark = Mark::Error;
+    if (isBuildToolError(line.text)) line.mark = Mark::Error;
 }
 
 } // namespace cmake

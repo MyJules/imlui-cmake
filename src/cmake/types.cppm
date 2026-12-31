@@ -179,8 +179,9 @@ struct Problem {
     std::int64_t line = 0; ///< Line::id
     bool error = true;     ///< else a warning
     std::string text;
-    std::string file; ///< "" for none
-    int row = 0;      ///< in the file; 0 for none
+    std::string file;      ///< "" for none
+    int row = 0;           ///< in the file; 0 for none
+    std::string details{}; ///< of a compiler's crash, in lines: what it was doing, its last words, files for a report
     bool operator==(const Problem&) const = default;
 };
 
@@ -386,7 +387,7 @@ struct imlui::LuaFields<cmake::Problem> {
     static constexpr std::tuple fields{
         imlui::field("line", &cmake::Problem::line), imlui::field("error", &cmake::Problem::error),
         imlui::field("text", &cmake::Problem::text), imlui::field("file", &cmake::Problem::file),
-        imlui::field("row", &cmake::Problem::row)};
+        imlui::field("row", &cmake::Problem::row),   imlui::field("details", &cmake::Problem::details)};
 };
 export template <>
 struct imlui::LuaFields<cmake::Outcome> {

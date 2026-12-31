@@ -68,6 +68,169 @@ void testCompilers() {
     same(read.progress, "1/3", "progress");
 }
 
+/// How clang ends when it crashes; `stack` are the numbered lines of its dump.
+std::string clangCrash(std::string_view stack, std::string_view name) {
+    return std::format("PLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the "
+                       "crash backtrace, preprocessed source, and associated run script.\n"
+                       "Stack dump:\n{}"
+                       "Exception Code: 0xC0000005\n"
+                       " #0 0x00007ff7dfc9d9a6 (C:\\LLVM\\bin\\clang++.exe+0x16ad9a6)\n"
+                       " #1 0x00007ffc704b9c6c (C:\\WINDOWS\\SYSTEM32\\ntdll.dll+0xc9c6c)\n"
+                       "clang++: error: clang frontend command failed due to signal (use -v to see invocation)\n"
+                       "clang version 22.1.7 (https://github.com/llvm/llvm-project a255c1e)\n"
+                       "Target: x86_64-pc-windows-msvc\n"
+                       "Thread model: posix\n"
+                       "InstalledDir: C:\\LLVM\\bin\n"
+                       "clang++: note: diagnostic msg:\n"
+                       "********************\n"
+                       "\n"
+                       "PLEASE ATTACH THE FOLLOWING FILES TO THE BUG REPORT:\n"
+                       "Preprocessed source(s) and associated run script(s) are located at:\n"
+                       "clang++: note: diagnostic msg: C:\\Temp\\{}-4d87b8.cpp\n"
+                       "clang++: note: diagnostic msg: C:\\Temp\\{}-4d87b8.sh\n"
+                       "clang++: note: diagnostic msg:\n"
+                       "\n"
+                       "********************\n",
+                       stack, name, name);
+}
+
+void testClangCrash() {
+    const Read read = readAll(
+        "[1/9] Building CXX object CMakeFiles/t.dir/a.cpp.obj\n"
+        "E:/p/a.cpp:1:2: error: before\n"
+        "[2/9] Building CXX object src/CMakeFiles/t.dir/Text.test.cpp.obj\n"
+        "FAILED: [code=1] src/CMakeFiles/t.dir/Text.test.cpp.obj\n"
+        "\"C:\\LLVM\\bin\\clang++.exe\" " +
+        std::string(3000, 'x') + " -c E:/p/src/Text.test.cpp\n" +
+        clangCrash("0.\tProgram arguments: \"C:\\\\LLVM\\\\bin\\\\clang++.exe\" -cc1 -x c++ E:/p/src/Text.test.cpp\n"
+                   "1.\tE:/p/src/Text.test.cpp:44:25: current parser token ';'\n"
+                   "2.\tE:/p/src/Text.test.cpp:43:1880: parsing function body 'X::TestBody'\n",
+                   "Text") +
+        "[3/9] Building CXX object CMakeFiles/t.dir/b.cpp.obj\n"
+        "FAILED: [code=1] CMakeFiles/t.dir/b.cpp.obj\n" +
+        clangCrash("1.\t<eof> parser at end of file\n"
+                   "2.\tE:/p/b.h:7:3: instantiating function definition 'f<int>'\n",
+                   "b") +
+        "[4/9] Building CXX object CMakeFiles/t.dir/c.cpp.obj\n"
+        "E:/p/c.cpp:3:4: warning: after\n"
+        "ninja: build stopped: subcommand failed.\n");
+    same(draw(read.problems),
+         "E2 E:/p/a.cpp:1 before\n"
+         "E6 E:/p/src/Text.test.cpp:44 The compiler crashed\n"
+         "E31 E:/p/b.h:7 The compiler crashed compiling b.cpp\n"
+         "W54 E:/p/c.cpp:3 after\n",
+         "one of each crash, and the others");
+    if (read.problems.size() != 4) return;
+    same(read.problems[1].details,
+         "E:/p/src/Text.test.cpp:44:25: current parser token ';'\n"
+         "E:/p/src/Text.test.cpp:43:1880: parsing function body 'X::TestBody'\n"
+         "clang++: error: clang frontend command failed due to signal (use -v to see invocation)\n"
+         "C:\\Temp\\Text-4d87b8.cpp\n"
+         "C:\\Temp\\Text-4d87b8.sh",
+         "what more there is to copy");
+    same(read.problems[0].details, "", "nothing more of an error");
+    same(marks(read).substr(5, 13), "E-------E----", "marks");
+}
+
+/// Where the stack dump names no place the file comes from what is there: clang's arguments, the command, the object.
+void testCrashFiles() {
+    const auto fileOf = [](const std::string& text) {
+        const Read read = readAll(text);
+        return draw(read.problems);
+    };
+    constexpr std::string_view building = "[1/2] Building CXX object src/CMakeFiles/t.dir/a.cpp.obj\n";
+    const std::string crash = clangCrash("1.\t<eof> parser at end of file\n", "a");
+    same(fileOf(std::format("{}{}", building, crash)), "E2 src/a.cpp:0 The compiler crashed\n", "the object");
+    same(fileOf(std::format("{}clang++ -c \"E:/my p/a.cpp\"\n{}", building, crash)),
+         "E3 E:/my p/a.cpp:0 The compiler crashed\n", "the command");
+    same(fileOf(std::format("{}python -c print\n{}", building, crash)), "E3 src/a.cpp:0 The compiler crashed\n",
+         "another program's -c");
+    same(fileOf(clangCrash("0.\tProgram arguments: \"C:\\\\clang.exe\" -cc1 -x c++ \"E:\\\\my p\\\\a.cpp\"\n", "a")),
+         "E1 E:\\my p\\a.cpp:0 The compiler crashed\n", "the arguments");
+    same(fileOf(clangCrash("0.\tProgram arguments: \"C:\\\\clang++.exe\" -c \"E:\\\\my p\\\\a.cpp\"\n", "a")),
+         "E1 E:\\my p\\a.cpp:0 The compiler crashed\n", "the arguments as the build tool gave them");
+    same(fileOf(crash), "E1 :0 The compiler crashed\n", "none");
+}
+
+void testOtherCrashes() {
+    // On Linux; killed from outside there is no stack dump.
+    same(draw(readAll("[1/2] Building CXX object CMakeFiles/t.dir/a.cpp.o\n"
+                      "PLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/\n"
+                      "Stack dump:\n"
+                      "0.\tProgram arguments: /usr/bin/clang++ -cc1 -x c++ /p/a.cpp\n"
+                      "1.\t/p/a.cpp:5:1 <Spelling=/p/m.h:2:3>: current parser token '}'\n"
+                      " #0 0x0000 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/usr/bin/clang+0x1)\n"
+                      "clang++: error: unable to execute command: Segmentation fault (core dumped)\n"
+                      "clang++: error: clang frontend command failed due to signal (use -v to see invocation)\n"
+                      "[2/2] Building CXX object CMakeFiles/t.dir/b.cpp.o\n"
+                      "clang++: error: unable to execute command: Killed\n"
+                      "clang++: error: clang frontend command failed due to signal (use -v to see invocation)\n")
+                  .problems),
+         "E2 /p/a.cpp:5 The compiler crashed: Segmentation fault (core dumped)\n"
+         "E10 b.cpp:0 The compiler crashed: Killed\n",
+         "clang on Linux");
+    same(draw(readAll("fatal error: error in backend: Cannot select: x\n"
+                      "PLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/\n"
+                      "Stack dump:\n"
+                      "clang++: error: clang frontend command failed with exit code 70 (use -v to see invocation)\n")
+                  .problems),
+         "E1 :0 The compiler crashed: Cannot select: x\n", "clang's backend");
+    same(draw(readAll("clang++: error: unable to execute command: program not executable\n"
+                      "clang++: error: linker command failed with exit code 1 (use -v to see invocation)\n"
+                      "clang++: error: linker command failed due to signal (use -v to see invocation)\n")
+                  .problems),
+         "E1 :0 clang++: unable to execute command: program not executable\n"
+         "E2 :0 clang++: linker command failed with exit code 1 (use -v to see invocation)\n"
+         "E3 :0 The linker crashed\n",
+         "a linker that fails, and one that crashes");
+
+    const Read gcc =
+        readAll("[1/3] Building CXX object CMakeFiles/t.dir/a.cpp.o\n"
+                "/p/a.cpp: In function 'int f()':\n"
+                "/p/a.cpp:12:5: internal compiler error: Segmentation fault\n"
+                "   12 |     x;\n"
+                "0x7f crash_signal\n"
+                "\t../../gcc/toplev.cc:314\n"
+                "Please submit a full bug report, with preprocessed source (by using -freport-bug).\n"
+                "See <https://gcc.gnu.org/bugs/> for instructions.\n"
+                "Preprocessed source stored into /tmp/ccX.out file, please attach this to your bugreport.\n"
+                "[2/3] Building CXX object CMakeFiles/t.dir/b.cpp.o\n"
+                "g++: internal compiler error: Killed signal terminated program cc1plus\n"
+                "Please submit a full bug report, with preprocessed source (by using -freport-bug).\n"
+                "[3/3] Building CXX object CMakeFiles/t.dir/c.cpp.o\n"
+                "/p/c.cpp:1:1: error: after\n");
+    same(draw(gcc.problems),
+         "E3 /p/a.cpp:12 The compiler crashed: Segmentation fault\n"
+         "E11 b.cpp:0 The compiler crashed: Killed signal terminated program cc1plus\n"
+         "E14 /p/c.cpp:1 after\n",
+         "gcc");
+    if (!gcc.problems.empty())
+        same(gcc.problems[0].details, "/p/a.cpp:12:5: internal compiler error: Segmentation fault\n/tmp/ccX.out",
+             "what more there is of gcc's");
+
+    same(draw(readAll("E:\\p\\a.cpp(44): fatal error C1001: Internal compiler error.\n"
+                      "(compiler file 'msc1.cpp', line 1603)\n"
+                      " To work around this problem, try simplifying or changing the program near the locations.\n"
+                      "INTERNAL COMPILER ERROR in 'C:\\VC\\cl.exe'\n")
+                  .problems),
+         "E1 E:\\p\\a.cpp:44 Internal compiler error.\n", "msvc");
+}
+
+/// Make runs several at once, whose lines come between those of the crash.
+void testCrashAmongOthers() {
+    same(draw(readAll("[ 10%] Building CXX object CMakeFiles/t.dir/a.cpp.o\n"
+                      "PLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/\n"
+                      "Stack dump:\n"
+                      "[ 20%] Building CXX object CMakeFiles/t.dir/b.cpp.o\n"
+                      "/p/b.cpp:3:1: error: another\n"
+                      "1.\t/p/a.cpp:5:1: current parser token '}'\n"
+                      "clang++: error: clang frontend command failed due to signal (use -v to see invocation)\n"
+                      "make[2]: *** [CMakeFiles/t.dir/a.cpp.o] Error 1\n"
+                      "/p/c.cpp:4:1: error: last\n")
+                  .problems),
+         "E5 /p/b.cpp:3 another\nE2 /p/a.cpp:5 The compiler crashed\nE9 /p/c.cpp:4 last\n", "problems");
+}
+
 void testCMake() {
     const Read read = readAll("-- The CXX compiler\n"
                               "CMake Warning at CMakeLists.txt:15 (message):\n"
@@ -147,6 +310,10 @@ void testLog() {
 
 int main() {
     return runTests({{"compilers", testCompilers},
+                     {"clang's crash", testClangCrash},
+                     {"a crash's file", testCrashFiles},
+                     {"other crashes", testOtherCrashes},
+                     {"a crash among others", testCrashAmongOthers},
                      {"cmake", testCMake},
                      {"tests", testTests},
                      {"lines", testLines},
