@@ -1,4 +1,5 @@
 -- The output: live, its problems, the last one of each action, and stopping.
+local actions = require "lib.actions"
 local output = require "lib.output"
 local steps = require "steps"
 
@@ -126,6 +127,62 @@ test("of very many warnings the first ones are listed", function(t)
     steps.press(t, "B")
     steps.says(t, "1200 warnings")
     steps.says(t, "the first 1000 of 1200")
+end)
+
+test("Escape goes back to where the output was opened from", function(t)
+    steps.start(t, 130, 30)
+    local opened = {
+        presets = { "F2", "B" }, targets = { "F3", "B" }, tests = { "F4", "T" }, cache = { "F7", "C" },
+    }
+    for view, keys in pairs(opened) do
+        for _, opens in ipairs { keys[2], "F8", "RightBracket" } do
+            steps.press(t, keys[1])
+            local cursor = actions.LISTS[view].cursor
+            steps.press(t, "Home", "Down", "Down")
+            local index = cursor.index
+            expect(index > 1):eq(true)
+            steps.press(t, opens)
+            expect(steps.state.view):eq "output"
+            expect(steps.line(t, -1)):contains("Esc " .. view)
+            steps.press(t, "Escape")
+            expect(steps.state.view):eq(view)
+            expect(cursor.index):eq(index)
+        end
+    end
+end)
+
+test("Escape in the output goes back one part first, then to the same details", function(t)
+    steps.start(t, 130, 30)
+    steps.press(t, "F4", "Tab", "F8", "Tab", "Escape")
+    expect(steps.state.view):eq "output"
+    steps.press(t, "Escape")
+    expect(steps.state.view):eq "tests"
+    expect(steps.state.tests):eq "details"
+end)
+
+test("the view that Escape goes back to is scrolled as it was", function(t)
+    steps.start(t, 70, 14)
+    local cursor = actions.LISTS.presets.cursor
+    steps.press(t, "End", "Up", "Up")
+    local first, index = cursor.list.firstVisibleIndex, cursor.index
+    expect(first > 1):eq(true)
+    steps.press(t, "B", "Escape")
+    expect(steps.state.view):eq "presets"
+    expect(cursor.index):eq(index)
+    expect(cursor.list.firstVisibleIndex):eq(first)
+end)
+
+test("leaving the output with a view's own key is no way back", function(t)
+    steps.start(t, 130, 30)
+    steps.press(t, "F4", "F8", "F8", "Escape")
+    expect(steps.state.view):eq "tests"
+    steps.press(t, "F8", "F7", "Escape")
+    expect(steps.state.view):eq "presets"
+    steps.press(t, "F8", "F3", "F8", "Escape")
+    expect(steps.state.view):eq "targets"
+    -- A command started from the output itself.
+    steps.press(t, "F8", "B", "Escape")
+    expect(steps.state.view):eq "targets"
 end)
 
 test("a command that can't be run says why in the output", function(t)

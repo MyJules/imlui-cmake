@@ -37,7 +37,7 @@ written with imlui, and there is no download yet: [build it](#building).
 | Arrows (k, j), Page Up, Page Down, Home, End | Move |
 | Enter | Do what the line above the keys says |
 | Space | Presets: take it into use without running it. Targets, Tests: mark several for Enter |
-| Esc, Tab | One step back. The next part of the screen |
+| Esc, Tab | One step back, from the output to the view it was opened from. The next part of the screen |
 | / | Search the list |
 | y | Copy the command |
 | F5, F6 | Read everything again. Light or dark |

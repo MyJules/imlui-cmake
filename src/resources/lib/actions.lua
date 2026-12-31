@@ -158,10 +158,11 @@ function M.copyProblem()
     snackbar "The message is copied"
 end
 
---- What Escape would go back to, nil for nothing.
+--- What Escape would go back to: a view, or what the line says of it; nil for nothing.
 function M.backTo()
     if s.view ~= "output" and s[s.view] == "list" and app.search[s.view] ~= "" then return "end search" end
     if s[s.view] ~= app.PARTS[s.view][1] then return "back" end
+    if s.view == "output" then return s.before end
     if s.view ~= "presets" then return "presets" end
     return nil
 end
@@ -176,7 +177,7 @@ function M.back()
     local to = M.backTo()
     if to == "end search" then return M.endSearch() end
     if to == "back" then return app.step(-1) end
-    if to == "presets" then app.show "presets" end
+    if to then app.show(to) end
 end
 
 function M.nextPart(by)

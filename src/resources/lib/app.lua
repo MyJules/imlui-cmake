@@ -13,6 +13,7 @@ M.PARTS = {
 
 local s = state {
     view = "presets",
+    before = "presets", -- the view that the output was opened from
     -- The part of each view that has the keys:
     presets = "list", targets = "list", tests = "list", cache = "list", output = "lines",
     searching = false, -- while a search is typed
@@ -32,6 +33,7 @@ end
 
 function M.show(view)
     s.searching = false
+    if view == "output" and s.view ~= "output" then s.before = s.view end
     s.view = view
 end
 

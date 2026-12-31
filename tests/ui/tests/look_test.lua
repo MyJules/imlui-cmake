@@ -56,6 +56,6 @@ test("the digits show the views too", function(t)
         steps.press(t, tostring(i))
         expect(steps.state.view):eq(view)
     end
-    steps.press(t, "Escape")
+    steps.press(t, "Escape", "Escape")
     expect(steps.state.view):eq("presets")
 end)
