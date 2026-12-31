@@ -149,5 +149,17 @@
         "outputOnFailure": true
       }
     }
+  ],
+  "packagePresets": [
+    {
+      "name": "clang-ship",
+      "configurePreset": "clang-ship",
+      "packageDirectory": "${sourceDir}/build/package"
+    },
+    {
+      "name": "clang-linux-ship",
+      "configurePreset": "clang-linux-ship",
+      "packageDirectory": "${sourceDir}/build/package"
+    }
   ]
 }

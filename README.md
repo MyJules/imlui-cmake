@@ -24,8 +24,25 @@ imlui_cmake ~/code/app  # the one in this folder
 
 ![The tests with their results, and the output of the selected one](docs/tests.png)
 
-It needs [CMake](https://cmake.org) in `PATH`: 3.25 or newer for all of it, as workflow presets came with that. It is
-written with imlui, and there is no download yet: [build it](#building).
+## Install
+
+It needs [CMake](https://cmake.org) in `PATH`: 3.25 or newer for all of it, as workflow presets came with that. The
+downloads are on the [Releases](https://github.com/MyJules/imlui-cmake/releases/latest) page.
+
+**Windows** 10 (1809 or newer) and 11, 64-bit: run `imlui-cmake-<version>-windows-x64-setup.exe`. It isn't signed, so
+Windows may show "Windows protected your PC": choose **More info**, then **Run anyway**. It needs no administrator. The
+zip has the same program without a setup.
+
+**Linux**, any 64-bit x86 system:
+
+```sh
+sudo apt install ./imlui-cmake_<version>_amd64.deb       # Debian, Ubuntu
+sudo dnf install ./imlui-cmake-<version>-1.x86_64.rpm    # Fedora
+```
+
+Elsewhere, or without root: unpack `imlui-cmake-<version>-linux-x64.tar.gz` and run `bin/imlui_cmake` in its folder.
+
+Then type `imlui_cmake` in a project's folder. On Windows a folder's right-click menu has **Open in imlui cmake** too.
 
 ## Keys
 
@@ -113,12 +130,24 @@ build/clang-debug/bin/imlui_cmake
 A debug build reads `src/resources/` from the source tree: save a script and the running app reloads. `clang-ship` makes
 one standalone executable; the other presets are in `CMakePresets.json`.
 
+The downloads are made with CPack, on Windows a zip and, when [Inno Setup 6](https://jrsoftware.org/isinfo.php) is
+installed, the setup program. They go to `build/package/`, named by the version in `CMakeLists.txt`:
+
+```sh
+cmake --preset clang-ship
+cmake --build --preset clang-ship
+cpack --preset clang-ship
+```
+
+On Linux it is the same with `clang-linux-ship`: a deb, an archive, and an rpm when `rpmbuild` is installed.
+
 `ctest --preset clang-debug` runs the tests: of the CMake side on fixed text, of the screens over a made-up CMake
 (`tests/ui`), and a few over the real one, on small projects they make in the temporary folder.
 
 - `src/resources/`: the whole screen, in Lua. `lib/keys.lua` has every key.
 - `src/cmake/`: the C++ behind the Lua global `cmake`. `source.cppm` has the calls, `cmake_program.cppm` answers them
   with the real CMake, `commands.cppm` writes the command lines.
+- `package/`: the setup program, the zip and the Linux packages.
 - `src/wrap/`: running a program and taking its output, and the console the app runs in.
 
 ## License
