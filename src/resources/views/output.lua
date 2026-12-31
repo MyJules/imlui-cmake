@@ -65,7 +65,13 @@ return {
             })
         end,
         title = function() return "Errors and warnings" end,
-        note = function() return #output.problems() > 0 and tostring(#output.problems()) or "" end,
+        note = function()
+            local count = #output.problems()
+            if count == 0 then return "" end
+            local outcome = work.outcomes[output.state.action]
+            local all = outcome and outcome.errors + outcome.warnings or 0
+            return all > count and ("the first %d of %d"):format(count, all) or tostring(count)
+        end,
         message = function()
             if #output.problems() > 0 then return nil end
             return "None", ""

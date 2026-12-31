@@ -8,6 +8,7 @@ local work = require "lib.work"
 
 local s = state { path = "", generator = "", platform = "", buildType = "Debug", define = "" }
 local M = { state = s }
+local opened = false
 
 M.BUILD_TYPES = { "Debug", "Release", "RelWithDebInfo", "MinSizeRel", { "None", value = "" } }
 
@@ -20,6 +21,10 @@ function M.open()
             s.path = "build" .. i
         end
     end
+    -- The first one is Ninja where it is installed. cmake's own choice may be one that knows no build type.
+    local first = project.generators.value and project.generators.value[1]
+    if not opened and first and first.found then s.generator = first.name end
+    opened = true
     box.open "folder"
     folderPath:focus()
 end

@@ -12,7 +12,7 @@ test("it says what to do, and n makes a build folder", function(t)
         steps.says(t, "No build folder yet")
     end
     steps.press(t, "F2", "N", "Enter")
-    expect(steps.ran()):eq("cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug")
+    expect(steps.ran()):eq("cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug")
     steps.press(t, "B", "T")
     expect(steps.ran()):eq("cmake --build build; cmake --build build; ctest --test-dir build --output-on-failure")
     steps.press(t, "F2")

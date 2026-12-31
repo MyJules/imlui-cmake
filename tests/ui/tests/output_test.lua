@@ -97,6 +97,14 @@ test("of a very long output the first lines are left out, which is said", functi
     steps.says(t, "line 5001")
 end)
 
+test("of very many warnings the first ones are listed", function(t)
+    steps.start(t, 130, 30)
+    fake:say("build", ("a.c:1: warning: again\n"):rep(1200), 0)
+    steps.press(t, "B")
+    steps.says(t, "1200 warnings")
+    steps.says(t, "the first 1000 of 1200")
+end)
+
 test("a command that can't be run says why in the output", function(t)
     steps.start(t)
     fake:fail("run", "ctest isn't installed, or isn't in PATH")

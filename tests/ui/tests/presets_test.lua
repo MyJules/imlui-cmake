@@ -140,7 +140,7 @@ test("a new build folder: its box says the command and runs it", function(t)
     t:press("Ctrl+A")
     t:type("out\\here/")
     steps.settle(t)
-    steps.says(t, "$ cmake -S . -B out/here -DCMAKE_BUILD_TYPE=Debug")
+    steps.says(t, "$ cmake -S . -B out/here -G Ninja -DCMAKE_BUILD_TYPE=Debug")
     local s = require "lib.new_folder".state
     s.generator = "Visual Studio 17 2022"
     s.define = "A=1 B=\"two words\""
