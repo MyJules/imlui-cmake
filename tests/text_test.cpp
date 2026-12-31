@@ -40,6 +40,15 @@ void testText() {
     same(cmake::regexEscaped("a.b+c(1)"), "a\\.b\\+c\\(1\\)", "an escaped expression");
 }
 
+// `argument` in the quotes that a shell here needs around a $.
+std::string inShell(std::string_view argument) {
+#if defined(_WIN32)
+    return std::format("\"{}\"", argument);
+#else
+    return std::format("'{}'", argument);
+#endif
+}
+
 void testCommands() {
     const auto shown = [](const Request& request) { return cmake::shown(cmake::commandOf(request)); };
     same(shown({.action = Action::Configure, .preset = "debug"}), "cmake --preset debug", "a preset");
@@ -66,7 +75,7 @@ void testCommands() {
     same(shown({.action = Action::Clean, .folder = "build", .cleanFirst = true}), "cmake --build build --target clean",
          "clean");
     same(shown({.action = Action::Test, .folder = "build", .tests = {"a.b"}}),
-         "ctest --test-dir build -R \"^a\\.b$\" --output-on-failure", "one test");
+         "ctest --test-dir build -R " + inShell("^a\\.b$") + " --output-on-failure", "one test");
     same(shown({.action = Action::Test, .preset = "t", .label = "slow", .onlyFailed = true}),
          "ctest --preset t --rerun-failed -L slow --output-on-failure", "failed ones again");
     same(shown({.action = Action::Install, .folder = "build", .prefix = "out dir", .component = "dev", .strip = true}),

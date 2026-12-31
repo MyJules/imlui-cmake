@@ -46,13 +46,14 @@ function M.begin(t, key)
 end
 
 --- The commands run since the last time: "cmake --preset debug; cmake --build --preset debug".
+--- The quotes are always ", also where a shell on Linux needs '.
 function M.ran()
     local out = {}
     for _, call in ipairs(fake:calls()) do
         local command = call:match "^run (.*)"
         if command then out[#out + 1] = command end
     end
-    return table.concat(out, "; ")
+    return (table.concat(out, "; "):gsub("'", '"'))
 end
 
 --- The screen's line `n`, from the end for a negative one.
